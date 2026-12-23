@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_description">Overrides Google Messages RcsFlags__mcc_mnc to 42001 (STC Saudi Arabia) so Bugle attempts Jibe RCS provisioning instead of short-circuiting with status 1005 (DISABLED_VIA_FLAGS).</string>
+</resources>
