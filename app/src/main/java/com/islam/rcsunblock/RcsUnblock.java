@@ -127,7 +127,7 @@ public final class RcsUnblock extends XposedModule {
             return;
         }
 
-        // --- Hook Ldxkl;->o(Lfavh;)Lgrhh;  (returns enum directly) ---
+        // --- Ldxkl;->o(Lfavh;)Lgrhh;  (one availability calculator) ---
         try {
             Class<?> dxkl = cl.loadClass("dxkl");
             Class<?> favh = cl.loadClass("favh");
@@ -142,12 +142,44 @@ public final class RcsUnblock extends XposedModule {
             log(Log.ERROR, TAG, "dxkl.o hook failed", t);
         }
 
-        // --- Hook Lfbfe; methods that return Ldxjc; ---
+        // --- Ldxnp; — a SECOND calculator Bugle also uses
+        //     (log line: 'dxnp: updateAvailabilityForRcsProvisioningId ... newAvailability: 23')
+        //     Methods returning Lgrhh;: c, d, e, h, i
+        try {
+            Class<?> dxnp = cl.loadClass("dxnp");
+            Class<?> favf = cl.loadClass("favf");
+
+            hookReturningEnum(dxnp, "c", new Class<?>[]{favf}, availableEnum);
+            hookReturningEnum(dxnp, "d", new Class<?>[]{}, availableEnum);
+            hookReturningEnum(dxnp, "e", new Class<?>[]{String.class}, availableEnum);
+            hookReturningEnum(dxnp, "h", new Class<?>[]{favf}, availableEnum);
+            hookReturningEnum(dxnp, "i", new Class<?>[]{}, availableEnum);
+        } catch (Throwable t) {
+            log(Log.ERROR, TAG, "dxnp class load failed", t);
+        }
+
+        // --- Lfbfe; methods that return Ldxjc; ---
         try {
             Class<?> fbfe = cl.loadClass("fbfe");
             hookFbfeMethods(fbfe, cl, availableWrapper);
         } catch (Throwable t) {
             log(Log.ERROR, TAG, "fbfe class load failed", t);
+        }
+    }
+
+    private void hookReturningEnum(Class<?> cls, String methodName,
+                                   Class<?>[] argTypes, Object availableEnum) {
+        try {
+            Method m = cls.getDeclaredMethod(methodName, argTypes);
+            hook(m).intercept(chain -> {
+                Object original = chain.proceed();
+                log(Log.INFO, TAG, cls.getSimpleName() + "." + methodName
+                        + "() hit — forcing AVAILABLE (original=" + original + ")");
+                return availableEnum;
+            });
+            log(Log.INFO, TAG, "hook installed: L" + cls.getSimpleName() + ";->" + methodName);
+        } catch (Throwable t) {
+            log(Log.ERROR, TAG, "enum-return hook failed: " + cls.getSimpleName() + "." + methodName + " — " + t);
         }
     }
 
