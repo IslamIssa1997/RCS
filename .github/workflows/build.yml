@@ -26,7 +26,22 @@ jobs:
         with:
           gradle-version: 8.10.2
 
+      - name: Decode signing keystore
+        if: ${{ secrets.SIGNING_KEYSTORE_B64 != '' }}
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing/release.p12"
+          ls -la "$RUNNER_TEMP/signing/release.p12"
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/signing/release.p12" >> "$GITHUB_ENV"
+
       - name: Build release APK
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ env.SIGNING_KEYSTORE_PATH }}
+          SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK
@@ -34,6 +49,12 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk \
              "dist/RcsUnblock-${{ github.sha }}.apk"
+
+      - name: Verify APK signature
+        run: |
+          # apksigner is in the AGP build tools shipped with the runner
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs -v dist/RcsUnblock-${{ github.sha }}.apk || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

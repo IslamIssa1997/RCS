@@ -14,11 +14,34 @@ android {
         versionName = "1.0.0"
     }
 
+    // Signing config is populated only if the CI env vars are present.
+    // Local builds and CI builds without the secrets fall through to debug signing.
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
+            if (keystorePath != null && file(keystorePath).exists()) {
+                storeFile = file(keystorePath)
+                storeType = "PKCS12"
+                storePassword = System.getenv("SIGNING_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+                    ?: System.getenv("SIGNING_KEYSTORE_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Debug-signed is fine for LSPosed modules - LSPosed doesn't care about signature.
-            signingConfig = signingConfigs.getByName("debug")
+            // Prefer the release signing config if its keystore materialized; otherwise fall back
+            // so local builds and CI runs without the signing secrets still produce an APK.
+            signingConfig = signingConfigs.getByName("release")
+                .takeIf { it.storeFile != null }
+                ?: signingConfigs.getByName("debug")
         }
     }
 
