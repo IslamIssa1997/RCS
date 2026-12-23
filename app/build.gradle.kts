@@ -18,14 +18,19 @@ android {
     // Local builds and CI builds without the secrets fall through to debug signing.
     signingConfigs {
         create("release") {
-            val keystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
+            // Treat empty env vars (what GH Actions substitutes for unset secrets) as absent,
+            // not as a literal empty-string password. PKCS#12 requires the same password for
+            // store and key, so SIGNING_KEY_PASSWORD defaults to SIGNING_KEYSTORE_PASSWORD.
+            fun env(name: String): String? =
+                System.getenv(name)?.takeIf { it.isNotEmpty() }
+
+            val keystorePath = env("SIGNING_KEYSTORE_PATH")
             if (keystorePath != null && file(keystorePath).exists()) {
                 storeFile = file(keystorePath)
                 storeType = "PKCS12"
-                storePassword = System.getenv("SIGNING_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
-                    ?: System.getenv("SIGNING_KEYSTORE_PASSWORD")
+                storePassword = env("SIGNING_KEYSTORE_PASSWORD")
+                keyAlias = env("SIGNING_KEY_ALIAS")
+                keyPassword = env("SIGNING_KEY_PASSWORD") ?: env("SIGNING_KEYSTORE_PASSWORD")
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
