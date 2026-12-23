@@ -127,19 +127,18 @@ public final class RcsUnblock extends XposedModule {
             return;
         }
 
-        // --- Ldxkl;->o(Lfavh;)Lgrhh;  (one availability calculator) ---
+        // --- Ldxkl;  o/p/q return Lgrhh; synchronously.
+        // CRITICAL: do NOT call chain.proceed(). The body logs 'RcsAvailability for simId ...:
+        // DISABLED_VIA_FLAGS' and populates internal caches BEFORE returning. Skipping the body
+        // entirely keeps those side effects from firing.
         try {
             Class<?> dxkl = cl.loadClass("dxkl");
             Class<?> favh = cl.loadClass("favh");
-            Method o = dxkl.getDeclaredMethod("o", favh);
-            hook(o).intercept(chain -> {
-                Object original = chain.proceed();
-                log(Log.INFO, TAG, "dxkl.o() hit — forcing AVAILABLE (original=" + original + ")");
-                return availableEnum;
-            });
-            log(Log.INFO, TAG, "hook installed: Ldxkl;->o(Lfavh;)Lgrhh;");
+            shortCircuitReturn(dxkl, "o", new Class<?>[]{favh}, availableEnum);
+            shortCircuitReturn(dxkl, "p", new Class<?>[]{favh, boolean.class}, availableEnum);
+            shortCircuitReturn(dxkl, "q", new Class<?>[]{favh, boolean.class}, availableEnum);
         } catch (Throwable t) {
-            log(Log.ERROR, TAG, "dxkl.o hook failed", t);
+            log(Log.ERROR, TAG, "dxkl class load failed", t);
         }
 
         // --- Ldxnp; — the second calculator
@@ -155,11 +154,12 @@ public final class RcsUnblock extends XposedModule {
             Class<?> favf = cl.loadClass("favf");
             Class<?> dxmz = cl.loadClass("dxmz");
 
-            hookReturningEnum(dxnp, "c", new Class<?>[]{favf}, availableEnum);
-            hookReturningEnum(dxnp, "d", new Class<?>[]{}, availableEnum);
-            hookReturningEnum(dxnp, "e", new Class<?>[]{String.class}, availableEnum);
-            hookReturningEnum(dxnp, "h", new Class<?>[]{favf}, availableEnum);
-            hookReturningEnum(dxnp, "i", new Class<?>[]{}, availableEnum);
+            // short-circuit — skip body so no cached DISABLED_VIA_FLAGS gets written
+            shortCircuitReturn(dxnp, "c", new Class<?>[]{favf}, availableEnum);
+            shortCircuitReturn(dxnp, "d", new Class<?>[]{}, availableEnum);
+            shortCircuitReturn(dxnp, "e", new Class<?>[]{String.class}, availableEnum);
+            shortCircuitReturn(dxnp, "h", new Class<?>[]{favf}, availableEnum);
+            shortCircuitReturn(dxnp, "i", new Class<?>[]{}, availableEnum);
 
             // Neutralize the update methods so post-checks can't downgrade our AVAILABLE
             noOpVoid(dxnp, "g", new Class<?>[]{favf, dxmz});
@@ -207,19 +207,25 @@ public final class RcsUnblock extends XposedModule {
         }
     }
 
-    private void hookReturningEnum(Class<?> cls, String methodName,
-                                   Class<?>[] argTypes, Object availableEnum) {
+    /**
+     * Short-circuit a method: return the given value without running the original body.
+     * Does NOT call chain.proceed() — so no side effects
+     * (cache writes, log prints, downstream state changes) from the original run.
+     */
+    private void shortCircuitReturn(Class<?> cls, String methodName,
+                                    Class<?>[] argTypes, Object returnValue) {
         try {
             Method m = cls.getDeclaredMethod(methodName, argTypes);
             hook(m).intercept(chain -> {
-                Object original = chain.proceed();
                 log(Log.INFO, TAG, cls.getSimpleName() + "." + methodName
-                        + "() hit — forcing AVAILABLE (original=" + original + ")");
-                return availableEnum;
+                        + "() short-circuit — returning " + returnValue);
+                return returnValue;
             });
-            log(Log.INFO, TAG, "hook installed: L" + cls.getSimpleName() + ";->" + methodName);
+            log(Log.INFO, TAG, "hook installed (short-circuit): L"
+                    + cls.getSimpleName() + ";->" + methodName);
         } catch (Throwable t) {
-            log(Log.ERROR, TAG, "enum-return hook failed: " + cls.getSimpleName() + "." + methodName + " — " + t);
+            log(Log.ERROR, TAG, "short-circuit hook failed: "
+                    + cls.getSimpleName() + "." + methodName + " — " + t);
         }
     }
 
