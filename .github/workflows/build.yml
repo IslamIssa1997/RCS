@@ -27,10 +27,13 @@ jobs:
           gradle-version: 8.10.2
 
       - name: Decode signing keystore
-        if: ${{ secrets.SIGNING_KEYSTORE_B64 != '' }}
         env:
           SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
         run: |
+          if [ -z "$SIGNING_KEYSTORE_B64" ]; then
+            echo "SIGNING_KEYSTORE_B64 not set; release build will fall back to debug signing"
+            exit 0
+          fi
           mkdir -p "$RUNNER_TEMP/signing"
           printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing/release.p12"
           ls -la "$RUNNER_TEMP/signing/release.p12"
