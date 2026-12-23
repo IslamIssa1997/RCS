@@ -22,9 +22,10 @@ import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam;
  *   - but provisioning_engine state remains rcsState=0 / iccids=''
  *     / configRefreshRequested=false, so mcc_mnc isn't the actual gate on this device.
  *
- * To find the real gate: on the FIRST PhenotypePrefs getAll, dump every RcsFlags__*
- * key and every *rcs*/MccMnc key to the log. That shows which other flags are off,
- * which could be the actual gate. One-shot dump so the log doesn't flood.
+ * To find the real gate: on the FIRST PhenotypePrefs getAll, dump every RcsFlags
+ * key and every rcs/jibe/provisioning/mcc_mnc key to the log. That shows which
+ * other flags are off, which could be the actual gate. One-shot dump so the log
+ * doesn't flood.
  */
 public final class RcsUnblock extends XposedModule {
 
