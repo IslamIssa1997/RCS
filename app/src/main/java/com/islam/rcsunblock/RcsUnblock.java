@@ -142,18 +142,28 @@ public final class RcsUnblock extends XposedModule {
             log(Log.ERROR, TAG, "dxkl.o hook failed", t);
         }
 
-        // --- Ldxnp; — a SECOND calculator Bugle also uses
-        //     (log line: 'dxnp: updateAvailabilityForRcsProvisioningId ... newAvailability: 23')
-        //     Methods returning Lgrhh;: c, d, e, h, i
+        // --- Ldxnp; — the second calculator
+        //     getters (c/d/e/h/i) return the enum; our hooks force AVAILABLE on each.
+        //     g(Lfavf; Ldxmz;)V   is the update method. It calls e() internally (we hook that),
+        //     then runs further checks that reference Lgrhh;->y (DISABLED_BY_EMM) and
+        //     Lgrhh;->x (DISABLED_VIA_FLAGS, twice) before storing. These post-checks override
+        //     our AVAILABLE back to DISABLED_VIA_FLAGS. Neutralize g() entirely.
+        //     b(Lfavf; Ldxmz;)Lglha;  also uses the "updateAvailabilityForRcsProvisioningId"
+        //     string and is likely the async variant — neutralize it the same way.
         try {
             Class<?> dxnp = cl.loadClass("dxnp");
             Class<?> favf = cl.loadClass("favf");
+            Class<?> dxmz = cl.loadClass("dxmz");
 
             hookReturningEnum(dxnp, "c", new Class<?>[]{favf}, availableEnum);
             hookReturningEnum(dxnp, "d", new Class<?>[]{}, availableEnum);
             hookReturningEnum(dxnp, "e", new Class<?>[]{String.class}, availableEnum);
             hookReturningEnum(dxnp, "h", new Class<?>[]{favf}, availableEnum);
             hookReturningEnum(dxnp, "i", new Class<?>[]{}, availableEnum);
+
+            // Neutralize the update methods so post-checks can't downgrade our AVAILABLE
+            noOpVoid(dxnp, "g", new Class<?>[]{favf, dxmz});
+            noOpReturnNull(dxnp, "b", new Class<?>[]{favf, dxmz});
         } catch (Throwable t) {
             log(Log.ERROR, TAG, "dxnp class load failed", t);
         }
@@ -164,6 +174,36 @@ public final class RcsUnblock extends XposedModule {
             hookFbfeMethods(fbfe, cl, availableWrapper);
         } catch (Throwable t) {
             log(Log.ERROR, TAG, "fbfe class load failed", t);
+        }
+    }
+
+    /** Short-circuit a void method so its body never runs. */
+    private void noOpVoid(Class<?> cls, String methodName, Class<?>[] argTypes) {
+        try {
+            Method m = cls.getDeclaredMethod(methodName, argTypes);
+            hook(m).intercept(chain -> {
+                log(Log.INFO, TAG, cls.getSimpleName() + "." + methodName
+                        + "() void hit — skipping body");
+                return null;
+            });
+            log(Log.INFO, TAG, "hook installed (noop): L" + cls.getSimpleName() + ";->" + methodName);
+        } catch (Throwable t) {
+            log(Log.ERROR, TAG, "noOpVoid failed: " + cls.getSimpleName() + "." + methodName + " — " + t);
+        }
+    }
+
+    /** Short-circuit a non-void method by returning null. */
+    private void noOpReturnNull(Class<?> cls, String methodName, Class<?>[] argTypes) {
+        try {
+            Method m = cls.getDeclaredMethod(methodName, argTypes);
+            hook(m).intercept(chain -> {
+                log(Log.INFO, TAG, cls.getSimpleName() + "." + methodName
+                        + "() hit — returning null");
+                return null;
+            });
+            log(Log.INFO, TAG, "hook installed (null): L" + cls.getSimpleName() + ";->" + methodName);
+        } catch (Throwable t) {
+            log(Log.ERROR, TAG, "noOpReturnNull failed: " + cls.getSimpleName() + "." + methodName + " — " + t);
         }
     }
 
